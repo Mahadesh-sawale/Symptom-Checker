@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Disease Predictor Chat</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+
+        #symptom-form {
+            margin-bottom: 20px;
+        }
+
+        #selected-symptoms {
+            margin-top: 10px;
+        }
+
+        .symptom-item {
+            margin: 3px 0;
+        }
+
+        #submit-btn {
+            margin-top: 10px;
+        }
+
+        #predict-section {
+            margin-top: 30px;
+        }
+    </style>
+</head>
+<body>
+    <h2>Symptom Checker</h2>
+
+    <form id="symptom-form">
+        <label for="symptom">Enter a symptom:</label><br>
+        <input type="text" id="symptom" list="symptom-list" required>
+        <datalist id="symptom-list">
+            {% for symptom in symptoms %}
+                <option value="{{ symptom }}">
+            {% endfor %}
+        </datalist>
+        <br><br>
+        <button type="submit" id="submit-btn">Add Symptom</button>
+    </form>
+
+    <div>
+        <strong>Symptoms Entered (<span id="count">0</span>/17):</strong>
+        <ul id="selected-symptoms"></ul>
+    </div>
+
+    <button id="get-result">Get Prediction</button>
+
+    <div id="predict-section">
+        <h3>Prediction Result:</h3>
+        <p><strong>Disease:</strong> <span id="result"></span></p>
+        <p><strong>Description:</strong> <span id="description"></span></p>
+        <p><strong>Precautions:</strong></p>
+        <ul id="precautions"></ul>
+        <p><strong>Confidence:</strong> <span id="confidence"></span>%</p>
+    </div>
+
+    <script>
+        const form = document.getElementById('symptom-form');
+        const symptomInput = document.getElementById('symptom');
+        const selectedSymptoms = document.getElementById('selected-symptoms');
+        const countDisplay = document.getElementById('count');
+        const resultDisplay = document.getElementById('result');
+        const descriptionDisplay = document.getElementById('description');
+        const precautionsDisplay = document.getElementById('precautions');
+        const confidenceDisplay = document.getElementById('confidence');
+
+        let symptomCount = 0;
+
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+
+            if (symptomCount >= 17) {
+                alert("You can only enter a maximum of 17 symptoms.");
+                symptomInput.value = '';
+                return;
+            }
+
+            const symptom = symptomInput.value.trim();
+            if (!symptom) return;
+
+            const formData = new FormData();
+            formData.append('symptom', symptom);
+
+            const response = await fetch('/submit', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (response.ok) {
+                // Add symptom to the list in UI
+                const li = document.createElement('li');
+                li.className = 'symptom-item';
+                li.textContent = symptom;
+                selectedSymptoms.appendChild(li);
+                symptomCount++;
+                countDisplay.textContent = symptomCount;
+                symptomInput.value = '';
+            } else {
+                alert("Failed to submit symptom.");
+            }
+        });
+
+        document.getElementById('get-result').addEventListener('click', async function () {
+            const response = await fetch('/next');
+            if (response.ok) {
+                const data = await response.json();
+                resultDisplay.textContent = data.prediction;
+                descriptionDisplay.textContent = data.description;
+                confidenceDisplay.textContent = data.confidence;
+
+                precautionsDisplay.innerHTML = '';
+                data.precautions.forEach(function (precaution) {
+                    const li = document.createElement('li');
+                    li.textContent = precaution;
+                    precautionsDisplay.appendChild(li);
+                });
+            } else {
+                alert("Failed to get prediction.");
+            }
+        });
+    </script>
+</body>
+</html>

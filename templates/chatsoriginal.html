@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>🩺ArogyaBot</title>
+</head>
+<body>
+    <h2>🩺ArogyaBot</h2>
+    <form id="symptomForm">
+        <label for="symptom">Enter Symptom:</label>
+        <input type="text" id="symptom" name="symptom" list="symptomList" required>
+        <datalist id="symptomList">
+            {% for symptom in symptoms %}
+                <option value="{{ symptom }}">
+            {% endfor %}
+        </datalist>
+        <button type="submit">Add Symptom</button>
+        <button type="button" id="doneBtn">Done</button>
+    </form>
+    
+    <div id="addedSymptoms" style="margin-top:10px;"></div>
+    <div id="suggestions" style="margin-top:10px;"></div>
+    <div id="output" style="margin-top:20px;"></div>
+    
+
+    <script>
+       const form = document.getElementById('symptomForm');
+const output = document.getElementById('output');
+const doneBtn = document.getElementById('doneBtn');
+const addedSymptoms = document.getElementById('addedSymptoms');
+
+form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(form);
+    const symptom = formData.get('symptom');
+
+    const response = await fetch('/submit', {
+        method: 'POST',
+        body: formData
+    });
+
+    if (response.ok) {
+        addedSymptoms.innerHTML += `<p>✅ Symptom added: <b>${symptom}</b></p>`;
+        document.getElementById('symptom').value = '';
+        output.innerHTML = `<p>💬 Got more? Add more or press <b>Done</b> to get diagnosis.</p>`;
+    } else {
+        output.innerHTML = "❌ Something went wrong.";
+    }
+});
+
+doneBtn.addEventListener('click', async () => {
+    const response = await fetch('/next');
+    if (response.ok) {
+        const data = await response.json();
+        output.innerHTML = `
+            <h3>🦠 Predicted Disease: ${data.prediction}</h3>
+            <p><strong>📄 Description:</strong> ${data.description}</p>
+            <p><strong>🩺 Precautions:</strong> <ul>${data.precautions.map(p => `<li>${p}</li>`).join('')}</ul></p>
+            <p><strong>📊 Confidence:</strong> 🤖 We are ${data.confidence}% sure!</p>
+        `;
+    }
+});
+
+document.getElementById('symptom').addEventListener('input', async (e) => {
+    const symptom = e.target.value;
+    const response = await fetch('/suggest', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ symptom }),
+    });
+
+    if (response.ok) {
+        const data = await response.json();
+        const suggestionDiv = document.getElementById('suggestions');
+        suggestionDiv.innerHTML = `<p><strong>💡 You may also mean:</strong> ${data.suggestions.join(', ')}</p>`;
+    }
+});
+
+    </script>
+</body>
+</html>

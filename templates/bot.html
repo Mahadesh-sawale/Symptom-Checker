@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Medical Chatbot</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #f4f7f8;
+            margin: 0;
+            padding: 0;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 700px;
+            margin: 50px auto;
+            background: white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            border-radius: 10px;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        .messages {
+            max-height: 500px;
+            overflow-y: auto;
+            padding-bottom: 20px;
+        }
+
+        .bot-msg, .user-msg {
+            margin: 10px 0;
+            padding: 10px 15px;
+            border-radius: 20px;
+            max-width: 80%;
+        }
+
+        .bot-msg {
+            background: #e8f0fe;
+            text-align: left;
+        }
+
+        .user-msg {
+            background: #c1e1c1;
+            text-align: right;
+            margin-left: auto;
+        }
+
+        .input-area {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        input[type="text"], select {
+            flex: 1;
+            padding: 10px;
+            border-radius: 20px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            background: #4285f4;
+            color: white;
+            border-radius: 20px;
+            cursor: pointer;
+        }
+
+        .precautions {
+            margin-top: 15px;
+            background: #fff6e5;
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <h2 style="text-align:center;">🩺 HealthBot - Medical Assistant</h2>
+    <div class="messages" id="messages">
+        <!-- Chat messages will appear here -->
+    </div>
+    <form id="input-form" class="input-area">
+        <input type="text" id="user-input" placeholder="Type your answer..." required />
+        <button type="submit">Send</button>
+    </form>
+</div>
+
+<script>
+    let currentQuestion = "";
+    let inputType = "text";
+    let options = [];
+
+    document.addEventListener("DOMContentLoaded", function () {
+        getNextQuestion();
+    });
+
+    const messagesDiv = document.getElementById("messages");
+    const inputForm = document.getElementById("input-form");
+    const userInput = document.getElementById("user-input");
+
+    function addMessage(msg, sender = "bot") {
+        const msgDiv = document.createElement("div");
+        msgDiv.classList.add(sender === "bot" ? "bot-msg" : "user-msg");
+        msgDiv.textContent = msg;
+        messagesDiv.appendChild(msgDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+
+    function getNextQuestion() {
+        fetch("/next_question")
+            .then(res => res.json())
+            .then(data => {
+                console.log("Received Questions : ",data);
+                if(!data.question)  return;
+                currentQuestion = data.question;
+                inputType = data.type;
+                options = data.options || [];
+
+                if (inputType === "dropdown" || inputType === "radio") {
+                    showOptionInput(currentQuestion, inputType, options);
+                } else {
+                    userInput.style.display = "inline-block";
+                    userInput.value = "";
+                    addMessage(currentQuestion);
+                }
+            });
+    }
+
+    function showOptionInput(question, type, options) {
+        addMessage(question);
+
+        const inputArea = document.querySelector(".input-area");
+        inputArea.innerHTML = "";
+
+        const select = document.createElement(type === "dropdown" ? "select" : "div");
+        select.id = "dynamic-input";
+
+        if (type === "dropdown") {
+            options.forEach(option => {
+                const opt = document.createElement("option");
+                opt.value = option;
+                opt.textContent = option;
+                select.appendChild(opt);
+            });
+        } else if (type === "radio") {
+            options.forEach(option => {
+                const label = document.createElement("label");
+                label.style.marginRight = "15px";
+                const radio = document.createElement("input");
+                radio.type = "radio";
+                radio.name = "radioOption";
+                radio.value = option;
+                label.appendChild(radio);
+                label.append(" " + option);
+                select.appendChild(label);
+            });
+        }
+
+        const sendBtn = document.createElement("button");
+        sendBtn.textContent = "Send";
+        sendBtn.onclick = (e) => {
+            e.preventDefault();
+            let answer;
+            if (type === "dropdown") {
+                answer = select.value;
+            } else if (type === "radio") {
+                const selected = select.querySelector('input[name="radioOption"]:checked');
+                if (!selected) return alert("Please select an option.");
+                answer = selected.value;
+            }
+
+            addMessage(answer, "user");
+            sendAnswer(currentQuestion, answer);
+        };
+
+        inputArea.appendChild(select);
+        inputArea.appendChild(sendBtn);
+    }
+
+    inputForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        const answer = userInput.value.trim();
+        if (!answer) return;
+        addMessage(answer, "user");
+        sendAnswer(currentQuestion, answer);
+        userInput.value = "";
+    });
+
+    function sendAnswer(question, answer) {
+    fetch("/submit_answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, answer })
+    })
+    .then(res => res.json())
+    .then(data => {
+        console.log("Server Response:", data); // Debugging
+        if (data.disease) {
+            showResult(data);
+        } else if (data.question) {
+            getNextQuestion();  // Only call if a new question exists
+        }
+    });
+}
+
+
+    function showResult(data) {
+        addMessage(`🧠 I think you're experiencing: *${data.disease}*`);
+        addMessage(`📝 Description: ${data.description}`);
+
+        const precautionDiv = document.createElement("div");
+        precautionDiv.className = "precautions";
+        precautionDiv.innerHTML = `<strong>Precautions:</strong><ul>${
+            data.precautions[0].map(p => `<li>${p}</li>`).join("")
+        }</ul>`;
+        messagesDiv.appendChild(precautionDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+        const inputArea = document.querySelector(".input-area");
+        inputArea.innerHTML = "<p>Thanks for using the HealthBot! 🩺</p>";
+    }
+</script>
+
+</body>
+</html>
